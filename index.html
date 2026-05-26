@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>骑手排班助手</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f6fa;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      padding: 32px;
+      width: 100%;
+      max-width: 480px;
+    }
+    .logo { font-size: 28px; margin-bottom: 4px; }
+    h1 { font-size: 20px; color: #1a1a2e; margin-bottom: 4px; }
+    .subtitle { font-size: 13px; color: #888; margin-bottom: 28px; }
+
+    .form-group { margin-bottom: 18px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: #444; margin-bottom: 6px; }
+    input, select {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 15px;
+      color: #1a1a2e;
+      background: #fafafa;
+      transition: border 0.2s;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: #4f8ef7; background: #fff; }
+
+    .action-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .action-tab {
+      flex: 1;
+      min-width: 72px;
+      padding: 8px 4px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      background: #fafafa;
+      font-size: 13px;
+      font-weight: 600;
+      color: #666;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+      user-select: none;
+    }
+    .action-tab.active {
+      border-color: #4f8ef7;
+      background: #eef3ff;
+      color: #4f8ef7;
+    }
+
+    .extra-fields { display: none; }
+    .extra-fields.show { display: block; }
+
+    .shift-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .shift-btn {
+      padding: 8px 4px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      background: #fafafa;
+      font-size: 12px;
+      color: #666;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .shift-btn.active {
+      border-color: #4f8ef7;
+      background: #eef3ff;
+      color: #4f8ef7;
+      font-weight: 600;
+    }
+
+    .btn-submit {
+      width: 100%;
+      padding: 13px;
+      background: linear-gradient(135deg, #4f8ef7, #6c63ff);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-submit:hover { opacity: 0.92; }
+    .btn-submit:active { transform: scale(0.98); }
+    .btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #1a1a2e;
+      color: #fff;
+      padding: 12px 24px;
+      border-radius: 24px;
+      font-size: 14px;
+      opacity: 0;
+      transition: all 0.3s;
+      pointer-events: none;
+      z-index: 999;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .toast.success { background: #22c55e; }
+    .toast.error { background: #ef4444; }
+
+    .divider { height: 1px; background: #f0f0f0; margin: 20px 0; }
+    .section-title { font-size: 12px; font-weight: 700; color: #aaa; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">🚴</div>
+  <h1>骑手排班助手</h1>
+  <p class="subtitle">提交后 Worker 自动处理并回群</p>
+
+  <div class="form-group">
+    <label>业务线</label>
+    <select id="group">
+      <option value="66786215492">苏州 · 同城核心</option>
+      <option value="69961720703">苏州 · 1对1急送</option>
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label>骑手姓名</label>
+    <input type="text" id="name" placeholder="输入骑手姓名" autocomplete="off" />
+  </div>
+
+  <div class="form-group">
+    <label>操作类型</label>
+    <div class="action-tabs">
+      <div class="action-tab active" data-action="query">查班</div>
+      <div class="action-tab" data-action="add">加班</div>
+      <div class="action-tab" data-action="del">删班</div>
+      <div class="action-tab" data-action="rest">置休</div>
+      <div class="action-tab" data-action="replace">换班</div>
+    </div>
+  </div>
+
+  <!-- 查班：无需额外字段 -->
+
+  <!-- 加班/删班/置休/换班：需要日期 -->
+  <div class="extra-fields" id="field-date">
+    <div class="form-group">
+      <label>日期</label>
+      <input type="date" id="date" />
+    </div>
+  </div>
+
+  <!-- 加班/删班：需要班次 -->
+  <div class="extra-fields" id="field-shift">
+    <div class="form-group">
+      <label>班次</label>
+      <div class="shift-grid" id="shift-grid">
+        <div class="shift-btn" data-shift="早班一">早班一</div>
+        <div class="shift-btn" data-shift="早班二">早班二</div>
+        <div class="shift-btn" data-shift="午高峰">午高峰</div>
+        <div class="shift-btn" data-shift="晚高峰">晚高峰</div>
+        <div class="shift-btn" data-shift="夜班">夜班</div>
+        <div class="shift-btn" data-shift="全天">全天</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 换班：需要原班次 + 目标班次 -->
+  <div class="extra-fields" id="field-replace">
+    <div class="form-group">
+      <label>原班次</label>
+      <select id="from-shift">
+        <option value="">请选择</option>
+        <option>早班一</option><option>早班二</option>
+        <option>午高峰</option><option>晚高峰</option>
+        <option>夜班</option><option>全天</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>换成</label>
+      <select id="to-shift">
+        <option value="">请选择</option>
+        <option>早班一</option><option>早班二</option>
+        <option>午高峰</option><option>晚高峰</option>
+        <option>夜班</option><option>全天</option>
+      </select>
+    </div>
+  </div>
+
+  <button class="btn-submit" id="btn-submit" onclick="submit()">提交</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const SUPABASE_URL = "https://mvyfgcdynqylsbamgtno.supabase.co";
+  const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12eWZnY2R5bnF5bHNiYW1ndG5vIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3NDk4NjUsImV4cCI6MjA5NTMyNTg2NX0.MYhm4Gg6XkADBcjXPfh6t2H1WTYGqjd7Twi62fKPj40";
+
+  let currentAction = "query";
+  let selectedShift = "";
+
+  // 设置今天日期
+  const today = new Date();
+  document.getElementById("date").value = today.toISOString().slice(0, 10);
+
+  // 操作 tab 切换
+  document.querySelectorAll(".action-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".action-tab").forEach(t => t.classList.remove("active"));
+      tab.classList.add("active");
+      currentAction = tab.dataset.action;
+      selectedShift = "";
+      document.querySelectorAll(".shift-btn").forEach(b => b.classList.remove("active"));
+      updateFields();
+    });
+  });
+
+  // 班次选择
+  document.querySelectorAll(".shift-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".shift-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedShift = btn.dataset.shift;
+    });
+  });
+
+  function updateFields() {
+    const needDate = ["add", "del", "rest", "replace"].includes(currentAction);
+    const needShift = ["add", "del"].includes(currentAction);
+    const needReplace = currentAction === "replace";
+
+    document.getElementById("field-date").classList.toggle("show", needDate);
+    document.getElementById("field-shift").classList.toggle("show", needShift);
+    document.getElementById("field-replace").classList.toggle("show", needReplace);
+  }
+
+  function showToast(msg, type = "") {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.className = "toast show " + type;
+    setTimeout(() => { t.className = "toast"; }, 3000);
+  }
+
+  function formatDate(dateStr) {
+    return dateStr.replace(/-/g, "");
+  }
+
+  async function submit() {
+    const name = document.getElementById("name").value.trim();
+    const groupId = document.getElementById("group").value;
+    const dateVal = document.getElementById("date").value;
+
+    if (!name) { showToast("请输入骑手姓名", "error"); return; }
+
+    let op = { action: currentAction };
+
+    if (["add", "del", "rest", "replace"].includes(currentAction)) {
+      if (!dateVal) { showToast("请选择日期", "error"); return; }
+      op.date = formatDate(dateVal);
+    }
+    if (["add", "del"].includes(currentAction)) {
+      if (!selectedShift) { showToast("请选择班次", "error"); return; }
+      op.shift = selectedShift;
+    }
+    if (currentAction === "replace") {
+      const from = document.getElementById("from-shift").value;
+      const to = document.getElementById("to-shift").value;
+      if (!from || !to) { showToast("请选择原班次和目标班次", "error"); return; }
+      op.from_shift = from;
+      op.to_shift = to;
+    }
+
+    const suffix = Math.random().toString(36).slice(2, 10);
+    const key = `task_pending_${suffix}`;
+    const task = { group_id: groupId, operator: "form", name, ops: [op] };
+
+    const btn = document.getElementById("btn-submit");
+    btn.disabled = true;
+    btn.textContent = "提交中...";
+
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/nocode__database_setting`, {
+        method: "POST",
+        headers: {
+          "apikey": ANON_KEY,
+          "Authorization": `Bearer ${ANON_KEY}`,
+          "Content-Type": "application/json",
+          "Prefer": "resolution=merge-duplicates"
+        },
+        body: JSON.stringify({ key, value: JSON.stringify(task) })
+      });
+      if (res.ok || res.status === 201) {
+        showToast("✅ 已提交，Worker 处理中...", "success");
+        document.getElementById("name").value = "";
+      } else {
+        const err = await res.text();
+        showToast("❌ 提交失败: " + err.slice(0, 60), "error");
+      }
+    } catch (e) {
+      showToast("❌ 网络错误: " + e.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "提交";
+    }
+  }
+
+  // 初始化
+  updateFields();
+</script>
+</body>
+</html>
